@@ -8,7 +8,7 @@
   'use strict';
   const key = value => String(value ?? '').trim().toLocaleUpperCase('en-US');
   const text = value => String(value ?? '').trim();
-  const active = value => !['NO', 'FALSE', '0'].includes(key(value));
+  const active = value => !['NO', 'FALSE', '0', 'INACTIVE', 'DISABLED'].includes(key(value));
 
   function regionKeys(regions, selected) {
     const chosen = key(selected);
