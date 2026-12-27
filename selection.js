@@ -23,15 +23,24 @@
     return keys;
   }
 
-  function branchesFor(regions, branches, selectedRegion) {
+  function branchesFor(regions, branches, selectedRegion, employees = []) {
     const regionsAllowed = regionKeys(regions, selectedRegion);
-    return branches.filter(b => active(b.Is_Active) && regionsAllowed.has(key(b.Region)));
+    const known = branches.filter(b => regionsAllowed.has(key(b.Region)));
+    const result = known.filter(b => active(b.Is_Active));
+    const seen = new Set(known.flatMap(b => [key(b.Branch_Code), key(b.Branch_Name)]).filter(Boolean));
+    for (const employee of employees) {
+      const branch = text(employee.Branch_Office), branchKey = key(branch);
+      if (!branchKey || seen.has(branchKey) || !active(employee.Is_Active) || !regionsAllowed.has(key(employee.Region))) continue;
+      seen.add(branchKey);
+      result.push({Region: text(employee.Region), Branch_Code: '', Branch_Name: branch, Is_Active: 'Yes'});
+    }
+    return result;
   }
 
   function employeesFor(regions, branches, employees, selectedRegion, selectedBranch) {
     const regionsAllowed = regionKeys(regions, selectedRegion), branchKey = key(selectedBranch);
     if (!branchKey || !regionsAllowed.size) return [];
-    const allowedBranches = branchesFor(regions, branches, selectedRegion);
+    const allowedBranches = branchesFor(regions, branches, selectedRegion, employees);
     const selected = allowedBranches.filter(b => [key(b.Branch_Code), key(b.Branch_Name)].includes(branchKey));
     if (!selected.length) return [];
     const branchKeys = new Set(selected.flatMap(b => [key(b.Branch_Code), key(b.Branch_Name)]).filter(Boolean));
