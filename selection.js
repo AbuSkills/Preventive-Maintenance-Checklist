@@ -1,5 +1,5 @@
-/* Selection logic for the scoped ITAM reference payload. PINs are identifiers:
-   preserve leading zeroes and never match an employee by name. */
+/* PINs are identifiers: preserve leading zeroes. Name-only matches are
+   presented for officer verification, never silently treated as confirmed. */
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -8,6 +8,8 @@
   'use strict';
   const key = value => String(value ?? '').trim().toLocaleUpperCase('en-US');
   const text = value => String(value ?? '').trim();
+  const pinKey = value => key(value).replace(/^(\d+)\.0+$/, '$1');
+  const nameKey = value => key(value).replace(/\s+/g, ' ');
   const active = value => !['NO', 'FALSE', '0', 'INACTIVE', 'DISABLED'].includes(key(value));
 
   function regionKeys(regions, selected) {
@@ -48,9 +50,27 @@
       regionsAllowed.has(key(e.Region)) && branchKeys.has(key(e.Branch_Office)));
   }
 
-  function devicesForEmployee(devices, employee) {
-    const pin = key(employee?.PIN);
-    return pin ? devices.filter(d => key(d.Current_User_PIN) === pin) : [];
+  function devicesForEmployee(devices, employee, employees = [], regions = [], branches = []) {
+    const pin = pinKey(employee?.PIN), name = nameKey(employee?.Full_Name);
+    if (!pin) return [];
+    const names = employees.filter(e => active(e.Is_Active) && name && nameKey(e.Full_Name) === name);
+    const unambiguousName = names.length > 0 && new Set(names.map(e => pinKey(e.PIN))).size === 1 && pinKey(names[0].PIN) === pin;
+    const employeeRegions = regionKeys(regions, employee?.Region);
+    const branch = key(employee?.Branch_Office);
+    const branchKeys = new Set([branch]);
+    for (const b of branchesFor(regions, branches, employee?.Region, employees)) {
+      if ([key(b.Branch_Code),key(b.Branch_Name)].includes(branch)) {
+        branchKeys.add(key(b.Branch_Code)); branchKeys.add(key(b.Branch_Name));
+      }
+    }
+    return devices.flatMap(d => {
+      const devicePin=pinKey(d.Current_User_PIN);
+      if (devicePin === pin) return [{...d,pmMatch:'pin'}];
+      // A different recorded PIN is a conflict, not an invitation to guess.
+      if (!['','N/A','NA','-'].includes(devicePin) || !unambiguousName || nameKey(d.Current_User)!==name) return [];
+      if (!employeeRegions.has(key(d.Region)) || !branch || !branchKeys.has(key(d.Branch_Office))) return [];
+      return [{...d,pmMatch:'name'}];
+    });
   }
 
   function unassignedDevices(devices, regions, region, branch, search) {
